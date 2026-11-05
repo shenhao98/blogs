@@ -103,6 +103,10 @@ dependencies {
 
 3. 跳转activity
 
+::: warning
+页面必须在当前模块下的 AndroidManifest.xml 注册
+:::
+
 ```ts
 export function toTestPage() {
   const activity = UTSAndroid.getUniActivity()!
