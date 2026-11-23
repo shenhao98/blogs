@@ -23,162 +23,35 @@
             图片压缩
             <span class="sq-tag">本地处理</span>
             <span class="sq-tag">WASM 编码</span>
+            <span class="sq-tag">逐张队列</span>
           </h2>
           <p class="sq-sub">
-            在浏览器内用真实编解码器重新压缩，支持 MozJPEG / WebP / AVIF /
-            OxiPNG；可拖动对比画质，图片不会上传。
+            可一次选择多张图片，逐张串行压缩，避免同时解码把内存打满；支持 MozJPEG / WebP / AVIF /
+            OxiPNG，图片不会上传。
           </p>
         </div>
       </header>
 
+      <input
+        id="sq-file-input"
+        ref="fileInput"
+        class="sq-file"
+        type="file"
+        accept="image/*"
+        multiple
+        @change="handleFileChange"
+      />
+
       <!-- ================= 空态：选择图片 ================= -->
-      <template v-if="!originalFile">
-        <input
-          id="sq-file-input"
-          ref="fileInput"
-          class="sq-file"
-          type="file"
-          accept="image/*"
-          @change="handleFileChange"
-        />
-        <button
-          type="button"
-          class="sq-drop"
-          @click="fileInput?.click()"
-          @dragover.prevent
-          @drop.prevent="handleDrop"
-        >
-          <span class="sq-drop-ico" aria-hidden="true">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.7"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M12 16V4" />
-              <path d="m7.5 8.5 4.5-4.5 4.5 4.5" />
-              <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
-            </svg>
-          </span>
-          <span class="sq-drop-text">
-            <span class="sq-drop-title">点击选择图片</span>
-            <span class="sq-drop-hint">
-              也可以直接把图片拖到这里 · JPG / PNG / WebP / AVIF
-            </span>
-          </span>
-          <span class="sq-drop-cta">选择图片</span>
-        </button>
-      </template>
-
-      <!-- ================= 编辑态 ================= -->
-      <div v-else class="sq-body">
-        <div class="sq-stage-col">
-          <div class="sq-stage">
-            <div v-if="compressedUrl && originalUrl" class="sq-compare">
-              <img-comp-slider
-                :img="[originalUrl, compressedUrl]"
-                beforeLabel="原图"
-                afterLabel="压缩后"
-              />
-            </div>
-            <div v-else class="sq-single">
-              <img :src="originalUrl" alt="原图预览" />
-            </div>
-
-            <div v-if="isCompressing" class="sq-busy" role="status">
-              <span class="sq-spin" aria-hidden="true"></span>
-              <span class="sq-busy-text">正在压缩…</span>
-            </div>
-          </div>
-          <p class="sq-stage-note">
-            拖动中间手柄，对比压缩前后的画质差异
-          </p>
-        </div>
-
-        <div class="sq-controls">
-          <div class="sq-field">
-            <div class="sq-field-head">
-              <label class="sq-label" for="sq-codec">输出格式</label>
-            </div>
-            <div class="sq-select-wrap">
-              <select
-                id="sq-codec"
-                v-model="selectedCodec"
-                class="sq-select"
-                @change="recompress"
-              >
-                <option value="mozjpeg">MozJPEG (JPEG)</option>
-                <option value="webp">WebP</option>
-                <option value="avif">AVIF</option>
-                <option value="oxipng">OxiPNG (PNG)</option>
-              </select>
-              <span class="sq-chevron" aria-hidden="true"></span>
-            </div>
-          </div>
-
-          <!-- 质量：OxiPNG 为无损优化，无该参数 -->
-          <div v-if="supportsQuality" class="sq-field">
-            <div class="sq-field-head">
-              <label class="sq-label" for="sq-quality">质量</label>
-              <span class="sq-value">{{ quality }}</span>
-            </div>
-            <input
-              id="sq-quality"
-              v-model.number="quality"
-              class="sq-range"
-              type="range"
-              min="1"
-              max="100"
-              @input="debouncedRecompress"
-            />
-          </div>
-
-          <div class="sq-stats">
-            <div class="sq-stat">
-              <span class="sq-stat-k">原始大小</span>
-              <span class="sq-stat-v">{{ formatSize(originalFile.size) }}</span>
-            </div>
-            <div class="sq-stat">
-              <span class="sq-stat-k">压缩后</span>
-              <span class="sq-stat-v">{{
-                compressedBlob ? formatSize(compressedBlob.size) : '—'
-              }}</span>
-            </div>
-            <div class="sq-stat sq-stat--hl">
-              <span class="sq-stat-k">体积变化</span>
-              <span class="sq-stat-v">{{
-                compressedBlob ? '−' + savingPercentage : '—'
-              }}</span>
-            </div>
-          </div>
-
-          <button class="sq-btn sq-btn--ghost sq-reset" @click="reset">
-            处理另一张
-          </button>
-        </div>
-      </div>
-
-      <!-- ================= 底部状态与下载 ================= -->
-      <footer class="sq-foot">
-        <div class="sq-status">
-          <span
-            class="sq-dot"
-            :class="{ 'is-on': !!compressedBlob, 'is-busy': isCompressing }"
-          ></span>
-          <span v-if="isCompressing">正在压缩…</span>
-          <span v-else-if="compressedBlob">
-            压缩完成 ·
-            {{ selectedCodec === 'mozjpeg' ? 'JPG' : selectedCodec.toUpperCase() }}
-          </span>
-          <span v-else>尚未生成结果</span>
-        </div>
-        <button
-          class="sq-btn sq-btn--cta"
-          :disabled="!compressedBlob || isCompressing"
-          @click="downloadResult"
-        >
+      <button
+        v-if="!items.length"
+        type="button"
+        class="sq-drop"
+        @click="pickFiles"
+        @dragover.prevent
+        @drop.prevent="handleDrop"
+      >
+        <span class="sq-drop-ico" aria-hidden="true">
           <svg
             viewBox="0 0 24 24"
             fill="none"
@@ -186,171 +59,635 @@
             stroke-width="1.7"
             stroke-linecap="round"
             stroke-linejoin="round"
-            aria-hidden="true"
           >
-            <path d="M12 4v10" />
-            <path d="m8 11 4 4 4-4" />
-            <path d="M4 17v1.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V17" />
+            <path d="M12 16V4" />
+            <path d="m7.5 8.5 4.5-4.5 4.5 4.5" />
+            <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
           </svg>
-          下载压缩图片
-        </button>
+        </span>
+        <span class="sq-drop-text">
+          <span class="sq-drop-title">点击选择图片（可多选）</span>
+          <span class="sq-drop-hint"> 也可以把一批图片直接拖到这里 · JPG / PNG / WebP / AVIF </span>
+        </span>
+        <span class="sq-drop-cta">批量选择图片</span>
+      </button>
+
+      <!-- ================= 批量态 ================= -->
+      <template v-else>
+        <!-- 顶部：压缩 / 待压缩队列 -->
+        <div
+          class="sq-rail"
+          :class="{ 'is-drag': dragging }"
+          @dragenter.prevent="dragDepth += 1"
+          @dragover.prevent
+          @dragleave="dragDepth = Math.max(0, dragDepth - 1)"
+          @drop.prevent="handleDrop"
+        >
+          <ul class="sq-rail-list">
+            <li v-for="(item, index) in items" :key="item.id" class="sq-rail-item">
+              <button
+                type="button"
+                class="sq-card"
+                :class="[`is-${item.status}`, { 'is-active': item.id === activeId }]"
+                :aria-pressed="item.id === activeId"
+                :title="item.name"
+                @click="selectItem(item)"
+              >
+                <span class="sq-card-media">
+                  <img :src="item.origUrl" :alt="item.name" loading="lazy" />
+                  <span v-if="isWorking(item)" class="sq-card-veil">
+                    <span class="sq-card-pct">{{ pct(item) }}%</span>
+                  </span>
+                  <span v-else-if="item.status === 'error'" class="sq-card-veil sq-card-veil--err">
+                    <span class="sq-card-pct">!</span>
+                  </span>
+                  <span v-if="isWorking(item)" class="sq-card-bar" aria-hidden="true">
+                    <i :style="{ width: pct(item) + '%' }"></i>
+                  </span>
+                </span>
+                <span class="sq-card-cap">{{ cardLabel(item) }}</span>
+                <span class="sq-sr">第 {{ index + 1 }} 张</span>
+              </button>
+              <button type="button" class="sq-card-x" :aria-label="`移除 ${item.name}`" @click.stop="removeItem(item)">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            </li>
+
+            <li class="sq-rail-item">
+              <button type="button" class="sq-card sq-card--add" title="继续添加图片" @click="pickFiles">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+                <span class="sq-card-add-t">添加</span>
+              </button>
+            </li>
+          </ul>
+        </div>
+
+        <!-- 预览 + 参数 -->
+        <div class="sq-body">
+          <div class="sq-stage-col">
+            <div class="sq-stage">
+              <template v-if="activeItem">
+                <div v-if="activeItem.outUrl && activeItem.origUrl" class="sq-compare">
+                  <img-comp-slider
+                    :key="activeItem.outUrl"
+                    :img="[activeItem.origUrl, activeItem.outUrl]"
+                    beforeLabel="原图"
+                    afterLabel="压缩后"
+                  />
+                </div>
+                <div v-else class="sq-single">
+                  <img :src="activeItem.origUrl" :alt="activeItem.name" />
+                </div>
+              </template>
+
+              <div v-if="activeBusy" class="sq-busy" role="status">
+                <span class="sq-spin" aria-hidden="true"></span>
+                <span class="sq-busy-text"> 正在压缩… {{ pct(activeItem) }}% </span>
+              </div>
+            </div>
+            <p class="sq-stage-note">
+              <span class="sq-file-name">{{ activeItem?.name }}</span>
+              <span class="sq-note-sep" aria-hidden="true">·</span>
+              <span>{{ stageNote }}</span>
+            </p>
+          </div>
+
+          <div class="sq-controls">
+            <div class="sq-field">
+              <div class="sq-field-head">
+                <label class="sq-label" for="sq-codec">输出格式</label>
+                <span class="sq-value">全部图片</span>
+              </div>
+              <div class="sq-select-wrap">
+                <select id="sq-codec" v-model="selectedCodec" class="sq-select" @change="requeueAll">
+                  <option value="mozjpeg">MozJPEG (JPEG)</option>
+                  <option value="webp">WebP</option>
+                  <option value="avif">AVIF</option>
+                  <option value="oxipng">OxiPNG (PNG)</option>
+                </select>
+                <span class="sq-chevron" aria-hidden="true"></span>
+              </div>
+            </div>
+
+            <!-- 质量：OxiPNG 为无损优化，无该参数 -->
+            <div v-if="supportsQuality" class="sq-field">
+              <div class="sq-field-head">
+                <label class="sq-label" for="sq-quality">质量</label>
+                <span class="sq-value">{{ quality }}</span>
+              </div>
+              <input
+                id="sq-quality"
+                v-model.number="quality"
+                class="sq-range"
+                type="range"
+                min="1"
+                max="100"
+                @input="debouncedRecompress"
+              />
+            </div>
+
+            <div class="sq-stats">
+              <div class="sq-stat">
+                <span class="sq-stat-k">当前图片</span>
+                <span class="sq-stat-v"> 原 {{ activeItem ? formatSize(activeItem.size) : '—' }} </span>
+              </div>
+              <div class="sq-stat">
+                <span class="sq-stat-k">压缩后</span>
+                <span class="sq-stat-v">{{ activeItem?.blob ? formatSize(activeItem.blob.size) : '—' }}</span>
+              </div>
+              <div class="sq-stat sq-stat--hl">
+                <span class="sq-stat-k">体积变化</span>
+                <span class="sq-stat-v">{{ activeItem?.blob ? savingLabel(activeItem) : '—' }}</span>
+              </div>
+            </div>
+
+            <button class="sq-btn sq-btn--ghost sq-reset" @click="clearAll">清空全部</button>
+          </div>
+        </div>
+      </template>
+
+      <!-- ================= 底部状态与下载 ================= -->
+      <footer class="sq-foot">
+        <div class="sq-status">
+          <span class="sq-dot" :class="{ 'is-on': allDone, 'is-busy': isBusy || zipping }"></span>
+          <span>{{ statusText }}</span>
+        </div>
+
+        <div v-if="items.length" class="sq-actions">
+          <button class="sq-btn sq-btn--ghost" :disabled="!activeItem?.blob || zipping" @click="downloadActive">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 4v10" />
+              <path d="m8 11 4 4 4-4" />
+              <path d="M4 17v1.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V17" />
+            </svg>
+            下载这张
+          </button>
+
+          <button class="sq-btn sq-btn--cta" :disabled="!doneCount || zipping" @click="downloadZip">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M20 8.5v9A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5v-9" />
+              <path d="M4 8.5h16" />
+              <path d="M12 4v9" />
+              <path d="m8.5 10 3.5 3 3.5-3" />
+            </svg>
+            {{ zipLabel }}
+          </button>
+        </div>
       </footer>
     </section>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch, onBeforeUnmount } from 'vue'
+import { ref, computed, onBeforeUnmount } from 'vue'
 import { Squoosh } from '@bit-blazer/squoosh'
 import { ImgCompSlider } from 'img-comp-slider'
+import JSZip from 'jszip'
 import 'img-comp-slider/dist/style.css'
 
 // 初始化 Squoosh 实例，使用默认 CDN 加载 WASM 编解码器
 const squoosh = new Squoosh()
 
 const fileInput = ref(null)
-const originalFile = ref(null)
-const originalUrl = ref('')
-const compressedBlob = ref(null)
-const compressedUrl = ref('')
-const isCompressing = ref(false)
 
-// 当前选择的格式与质量
+/**
+ * 队列项结构
+ * { id, file, name, size, origUrl, outUrl, blob, status, progress, error }
+ * status: queued | decoding | encoding | done | error
+ */
+const items = ref([])
+const activeId = ref(null)
+
+// 当前选择的格式与质量（对所有图片生效）
 const selectedCodec = ref('mozjpeg')
 const quality = ref(75)
 
-// 用于防抖的计时器
+const zipping = ref(false)
+const zipPercent = ref(0)
+// 拖拽进入次数，避免掠过子元素时高亮闪烁
+const dragDepth = ref(0)
+const dragging = computed(() => dragDepth.value > 0)
+
+const CODEC_EXT = {
+  mozjpeg: 'jpg',
+  webp: 'webp',
+  avif: 'avif',
+  oxipng: 'png',
+}
+
+let uid = 0
 let debounceTimer = null
+// 队列是否正在跑，保证「同一时刻只压缩一张」
+let loopRunning = false
+// 当前正在处理的取消句柄，改参数 / 移除 / 清空时用它打断
+let currentCtrl = null
 
-// 判断当前格式是否支持“质量”参数（OxiPNG 通常是无损优化，不一定使用这个滑块）
-const supportsQuality = computed(() => {
-  return ['mozjpeg', 'webp', 'avif'].includes(selectedCodec.value)
-})
+/* ============================================================
+   派生状态
+   ============================================================ */
+const outExt = computed(() => CODEC_EXT[selectedCodec.value] || 'jpg')
 
-// 计算节省的空间百分比
-const savingPercentage = computed(() => {
-  if (!originalFile.value || !compressedBlob.value) return '0%'
-  const originalSize = originalFile.value.size
-  const compressedSize = compressedBlob.value.size
-  if (originalSize === 0) return '0%'
-  const saved = ((originalSize - compressedSize) / originalSize) * 100
+const supportsQuality = computed(() => ['mozjpeg', 'webp', 'avif'].includes(selectedCodec.value))
+
+const activeItem = computed(() => items.value.find((i) => i.id === activeId.value) || null)
+
+const isWorking = (item) => item.status === 'decoding' || item.status === 'encoding'
+
+const activeBusy = computed(() => !!activeItem.value && isWorking(activeItem.value))
+
+const doneItems = computed(() => items.value.filter((i) => i.status === 'done' && i.blob))
+const doneCount = computed(() => doneItems.value.length)
+
+const isBusy = computed(() => items.value.some((i) => isWorking(i)))
+
+const allDone = computed(() => !!items.value.length && doneCount.value === items.value.length)
+
+const totalBefore = computed(() => doneItems.value.reduce((sum, i) => sum + i.size, 0))
+const totalAfter = computed(() => doneItems.value.reduce((sum, i) => sum + i.blob.size, 0))
+const totalSaved = computed(() => Math.max(0, totalBefore.value - totalAfter.value))
+const totalSaving = computed(() => {
+  if (!totalBefore.value || !totalAfter.value) return '—'
+  const saved = ((totalBefore.value - totalAfter.value) / totalBefore.value) * 100
   return `${saved.toFixed(1)}%`
 })
 
-// 格式化文件大小
+const statusText = computed(() => {
+  const total = items.value.length
+  if (!total) return '尚未选择图片'
+  if (zipping.value) return `正在打包… ${zipPercent.value}%`
+
+  const failed = items.value.filter((i) => i.status === 'error').length
+  const queued = items.value.filter((i) => i.status === 'queued').length
+
+  if (isBusy.value) {
+    return `正在逐张压缩 · 已完成 ${doneCount.value} / ${total}${queued ? ` · 排队 ${queued}` : ''}`
+  }
+  if (failed && !queued) {
+    return `已完成 ${doneCount.value} 张 · ${failed} 张失败${doneCount.value ? ` · 共节省 ${totalSaving.value}` : ''}`
+  }
+  if (allDone.value) {
+    return `全部完成 · 共节省 ${totalSaving.value}（${formatSize(totalSaved.value)}）`
+  }
+  return `已完成 ${doneCount.value} / ${total}`
+})
+
+const zipLabel = computed(() => {
+  if (zipping.value) return `打包中 ${zipPercent.value}%`
+  if (!doneCount.value) return '打包下载'
+  return `打包下载 ${doneCount.value} 张`
+})
+
+const stageNote = computed(() => {
+  const item = activeItem.value
+  if (!item) return ''
+  if (item.status === 'error') return `压缩失败：${item.error}，可点缩略图重试`
+  if (item.status === 'done') return '拖动中间手柄，对比压缩前后的画质差异'
+  if (isWorking(item)) return '正在压缩，稍等即可对比画质'
+  return '排队中，完成后即可对比画质'
+})
+
+/* ============================================================
+   工具函数
+   ============================================================ */
 const formatSize = (bytes) => {
-  if (bytes === 0) return '0 B'
+  if (!bytes) return '0 B'
   const k = 1024
   const sizes = ['B', 'KB', 'MB', 'GB']
   const i = Math.floor(Math.log(bytes) / Math.log(k))
   return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
 }
 
-// 处理文件选择
-const handleFileChange = (event) => {
-  const file = event.target.files[0]
-  if (file && file.type.startsWith('image/')) {
-    loadFile(file)
+const pct = (item) => Math.round(item.progress)
+
+const savingLabel = (item) => {
+  if (!item || !item.blob || !item.size) return '—'
+  const saved = ((item.size - item.blob.size) / item.size) * 100
+  if (Math.abs(saved) < 0.05) return '0%'
+  return `${saved > 0 ? '−' : '+'}${Math.abs(saved).toFixed(1)}%`
+}
+
+const cardLabel = (item) => {
+  if (item.status === 'done') return savingLabel(item)
+  if (item.status === 'error') return '失败'
+  if (item.status === 'queued') return '待压缩'
+  return '压缩中'
+}
+
+const baseName = (name) => {
+  const stripped = (name || 'image').replace(/\.[^.]+$/, '')
+  return stripped || 'image'
+}
+
+const outputName = (item) => `${baseName(item.name)}.${outExt.value}`
+
+const saveBlob = (blob, filename) => {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 4000)
+}
+
+// 同名文件在压缩包里追加序号，避免互相覆盖
+const uniqueName = (name, used) => {
+  if (!used.has(name)) {
+    used.add(name)
+    return name
   }
+  const dot = name.lastIndexOf('.')
+  const stem = dot > 0 ? name.slice(0, dot) : name
+  const ext = dot > 0 ? name.slice(dot) : ''
+  let i = 2
+  let next = `${stem}-${i}${ext}`
+  while (used.has(next)) {
+    i += 1
+    next = `${stem}-${i}${ext}`
+  }
+  used.add(next)
+  return next
+}
+
+/* ============================================================
+   选择 / 添加 / 移除
+   ============================================================ */
+const pickFiles = () => fileInput.value?.click()
+
+const addFiles = (fileList) => {
+  const files = Array.from(fileList || []).filter((file) => file && file.type.startsWith('image/'))
+  if (!files.length) return
+
+  const added = files.map((file) => ({
+    id: ++uid,
+    file,
+    name: file.name || `image-${uid}`,
+    size: file.size,
+    origUrl: URL.createObjectURL(file),
+    outUrl: '',
+    blob: null,
+    status: 'queued',
+    progress: 0,
+    error: '',
+  }))
+
+  items.value.push(...added)
+  if (!activeId.value) activeId.value = added[0].id
+
+  // 交给串行队列，一张一张来
+  pump()
+}
+
+const handleFileChange = (event) => {
+  addFiles(event.target.files)
+  // 清空以便再次选择同一批文件也能触发 change
+  event.target.value = ''
 }
 
 const handleDrop = (event) => {
-  const file = event.dataTransfer.files[0]
-  if (file && file.type.startsWith('image/')) {
-    loadFile(file)
+  dragDepth.value = 0
+  addFiles(event.dataTransfer?.files)
+}
+
+const selectItem = (item) => {
+  activeId.value = item.id
+  // 失败的项点一下即重试
+  if (item.status === 'error') {
+    item.status = 'queued'
+    item.error = ''
+    item.progress = 0
+    pump()
   }
 }
 
-const loadFile = async (file) => {
-  // 清理旧状态
-  if (originalUrl.value) URL.revokeObjectURL(originalUrl.value)
-  if (compressedUrl.value) URL.revokeObjectURL(compressedUrl.value)
+const removeItem = (item) => {
+  const index = items.value.indexOf(item)
+  if (index < 0) return
 
-  originalFile.value = file
-  originalUrl.value = URL.createObjectURL(file)
-  compressedBlob.value = null
-  compressedUrl.value = ''
-  quality.value = 75 // 重置质量
+  if (isWorking(item)) cancelCurrent()
 
-  // 自动执行一次初始压缩
-  await recompress()
+  if (item.origUrl) URL.revokeObjectURL(item.origUrl)
+  if (item.outUrl) URL.revokeObjectURL(item.outUrl)
+  items.value.splice(index, 1)
+
+  if (activeId.value === item.id) {
+    const next = items.value[index] || items.value[index - 1] || null
+    activeId.value = next ? next.id : null
+  }
 }
 
-// 核心压缩逻辑
-const recompress = async () => {
-  if (!originalFile.value || isCompressing.value) return
+const clearAll = () => {
+  cancelCurrent()
+  clearTimeout(debounceTimer)
+  items.value.forEach((item) => {
+    if (item.origUrl) URL.revokeObjectURL(item.origUrl)
+    if (item.outUrl) URL.revokeObjectURL(item.outUrl)
+  })
+  items.value = []
+  activeId.value = null
+  zipping.value = false
+  zipPercent.value = 0
+}
 
-  isCompressing.value = true
+/* ============================================================
+   串行压缩队列
+   ============================================================ */
+const cancelCurrent = () => {
+  if (currentCtrl) {
+    currentCtrl.abort()
+    currentCtrl = null
+  }
+}
+
+const startProgress = (item) => {
+  // 编解码器不暴露细粒度进度，这里用逼近式进度条表示阶段推进
+  return setInterval(() => {
+    const cap = item.status === 'encoding' ? 93 : 42
+    const step = Math.max(0.6, (cap - item.progress) * 0.14)
+    item.progress = Math.min(cap, item.progress + step)
+  }, 160)
+}
+
+const pump = async () => {
+  if (loopRunning) return
+  loopRunning = true
   try {
-    // 1. 解码为 ImageData
-    let imageData = await squoosh.decode(originalFile.value)
-
-    // 2. 构建编码选项。如果格式不支持质量，则传空对象使用默认优化。
-    const encodeOptions = {}
-    if (supportsQuality.value) {
-      // 注意：不同编解码器的质量参数范围可能不同（例如 AVIF 常用 0-100），
-      // 这里统一映射为 1-100 的滑块值，库内部通常会处理。
-      encodeOptions.quality = quality.value
+    for (;;) {
+      const item = items.value.find((i) => i.status === 'queued')
+      if (!item) break
+      await processItem(item)
     }
-
-    // 3. 编码为 Blob
-    const blob = await squoosh.encodeToBlob(imageData, {
-      codec: selectedCodec.value,
-      options: encodeOptions,
-    })
-
-    // 4. 更新预览
-    compressedBlob.value = blob
-    if (compressedUrl.value) URL.revokeObjectURL(compressedUrl.value)
-    compressedUrl.value = URL.createObjectURL(blob)
-  } catch (err) {
-    console.error('压缩失败:', err)
   } finally {
-    isCompressing.value = false
+    loopRunning = false
   }
 }
 
-// 防抖：拖动滑块时不要每次都立即压缩
+const processItem = async (item) => {
+  const ctrl = new AbortController()
+  currentCtrl = ctrl
+
+  // 锁定本次参数，避免中途改设置导致结果与标签不一致
+  const codec = selectedCodec.value
+  const q = quality.value
+
+  item.status = 'decoding'
+  item.progress = 4
+  item.error = ''
+
+  const timer = startProgress(item)
+
+  try {
+    // 1. 解码为 ImageData（用完即弃，不在内存里长期保留）
+    const imageData = await squoosh.decode(item.file, ctrl.signal)
+    if (ctrl.signal.aborted) throw new DOMException('aborted', 'AbortError')
+
+    // 2. 编码。OxiPNG 为无损优化，不传 quality
+    item.status = 'encoding'
+    const options = ['mozjpeg', 'webp', 'avif'].includes(codec) ? { quality: q } : {}
+    const blob = await squoosh.encodeToBlob(imageData, { codec, options }, ctrl.signal)
+    if (ctrl.signal.aborted) throw new DOMException('aborted', 'AbortError')
+
+    // 处理期间被移除的项，丢弃结果
+    if (!items.value.includes(item)) return
+
+    if (item.outUrl) URL.revokeObjectURL(item.outUrl)
+    item.blob = blob
+    item.outUrl = URL.createObjectURL(blob)
+    item.progress = 100
+    item.status = 'done'
+  } catch (err) {
+    if (ctrl.signal.aborted || err?.name === 'AbortError') {
+      // 参数变化触发的打断：重新排队
+      item.status = 'queued'
+      item.progress = 0
+    } else {
+      console.error('压缩失败:', item.name, err)
+      item.status = 'error'
+      item.progress = 0
+      item.error = err?.message || '压缩失败'
+    }
+  } finally {
+    clearInterval(timer)
+    if (currentCtrl === ctrl) currentCtrl = null
+  }
+}
+
+/* ============================================================
+   参数变化 → 全量重压
+   ============================================================ */
+const requeueAll = () => {
+  if (!items.value.length) return
+  // 打断正在处理的那张，队列会自动从头继续
+  cancelCurrent()
+
+  items.value.forEach((item) => {
+    if (item.outUrl) {
+      URL.revokeObjectURL(item.outUrl)
+      item.outUrl = ''
+    }
+    item.blob = null
+    item.error = ''
+    item.status = 'queued'
+    item.progress = 0
+  })
+
+  pump()
+}
+
+// 防抖：拖动滑块时不要每次 input 都重排整个队列
 const debouncedRecompress = () => {
   clearTimeout(debounceTimer)
-  debounceTimer = setTimeout(() => {
-    recompress()
-  }, 300)
+  debounceTimer = setTimeout(requeueAll, 320)
 }
 
-// 下载结果
-const downloadResult = () => {
-  if (!compressedBlob.value) return
-  const link = document.createElement('a')
-  link.href = compressedUrl.value
-  // 根据格式设置扩展名
-  const ext = selectedCodec.value === 'mozjpeg' ? 'jpg' : selectedCodec.value
-  link.download = `compressed.${ext}`
-  link.click()
+/* ============================================================
+   下载
+   ============================================================ */
+const downloadActive = () => {
+  const item = activeItem.value
+  if (!item || !item.blob) return
+  saveBlob(item.blob, outputName(item))
 }
 
-// 重置
-const reset = () => {
-  if (originalUrl.value) URL.revokeObjectURL(originalUrl.value)
-  if (compressedUrl.value) URL.revokeObjectURL(compressedUrl.value)
-  originalFile.value = null
-  originalUrl.value = ''
-  compressedBlob.value = null
-  compressedUrl.value = ''
+const downloadZip = async () => {
+  const list = doneItems.value
+  if (!list.length || zipping.value) return
+
+  zipping.value = true
+  zipPercent.value = 0
+  try {
+    const zip = new JSZip()
+    const used = new Set()
+    list.forEach((item) => {
+      zip.file(uniqueName(outputName(item), used), item.blob)
+    })
+
+    // 图片本身已压缩过，打包只用 STORE，速度最快
+    const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' }, (meta) => {
+      zipPercent.value = Math.round(meta.percent)
+    })
+    saveBlob(blob, `压缩图片-${list.length}张.zip`)
+  } catch (err) {
+    console.error('打包失败:', err)
+  } finally {
+    zipping.value = false
+    zipPercent.value = 0
+  }
 }
 
-// 清理资源
+/* ============================================================
+   清理
+   ============================================================ */
 onBeforeUnmount(() => {
-  squoosh.terminate()
-  if (originalUrl.value) URL.revokeObjectURL(originalUrl.value)
-  if (compressedUrl.value) URL.revokeObjectURL(compressedUrl.value)
+  cancelCurrent()
   clearTimeout(debounceTimer)
+  squoosh.terminate()
+  items.value.forEach((item) => {
+    if (item.origUrl) URL.revokeObjectURL(item.origUrl)
+    if (item.outUrl) URL.revokeObjectURL(item.outUrl)
+  })
+  items.value = []
 })
 </script>
 
 <style scoped>
 /* ============================================================
-   图片压缩 —— 桌面端工具面板
+   图片压缩 —— 桌面端工具面板（批量队列版）
    与 PDFConvert / WaterMarker 共用同一套视觉语言
    复用 VuePress 主题变量，自动跟随明暗主题
    ============================================================ */
@@ -414,6 +751,19 @@ onBeforeUnmount(() => {
 /* 隐藏的原生输入，由按钮触发 */
 .sq-file {
   display: none;
+}
+
+/* 仅供读屏 */
+.sq-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* ============================================================
@@ -582,13 +932,267 @@ onBeforeUnmount(() => {
 }
 
 /* ============================================================
+   顶部队列条
+   ============================================================ */
+.sq-rail {
+  padding: 12px 20px 10px;
+  border-top: 1px solid var(--sq-line);
+  border-bottom: 1px solid var(--sq-line);
+  background: var(--sq-bg-soft);
+  transition:
+    background 0.16s var(--sq-ease),
+    box-shadow 0.16s var(--sq-ease);
+}
+
+.sq-rail.is-drag {
+  background: var(--sq-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--sq-accent);
+}
+
+.sq-rail-list {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 2px 0 4px;
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sq-line-strong) transparent;
+}
+
+.sq-rail-list::-webkit-scrollbar {
+  height: 6px;
+}
+
+.sq-rail-list::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--sq-line-strong);
+}
+
+.sq-rail-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sq-rail-item {
+  position: relative;
+  flex: none;
+}
+
+/* —— 单张缩略卡 —— */
+.sq-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 86px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.sq-card:focus-visible {
+  outline: none;
+}
+
+.sq-card-media {
+  position: relative;
+  display: block;
+  width: 86px;
+  height: 86px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--sq-stage);
+  box-shadow: inset 0 0 0 1px var(--sq-line);
+  transition:
+    box-shadow 0.16s var(--sq-ease),
+    transform 0.16s var(--sq-ease);
+}
+
+.sq-card-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sq-card:hover .sq-card-media {
+  transform: translateY(-1px);
+}
+
+.sq-card.is-active .sq-card-media {
+  /* 内圈用底色做留白，外圈才是选中环，彩色缩略图上也能看清 */
+  border: 3px solid var(--sq-accent);
+}
+
+.sq-card:focus-visible .sq-card-media {
+  box-shadow:
+    0 0 0 2px var(--sq-accent),
+    0 0 0 4px var(--sq-accent-soft);
+}
+
+.sq-card.is-error .sq-card-media {
+  box-shadow:
+    0 0 0 2px var(--sq-bg-soft),
+    0 0 0 3.5px #d9534f;
+}
+
+/* 进度遮罩 */
+.sq-card-veil {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(8, 12, 20, 0.44);
+}
+
+.sq-card-veil--err {
+  background: rgba(150, 32, 28, 0.52);
+}
+
+.sq-card-pct {
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  letter-spacing: -0.2px;
+}
+
+/* 底部进度条 */
+.sq-card-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(8, 12, 20, 0.3);
+}
+
+.sq-card-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 0 999px 999px 0;
+  background: var(--sq-accent);
+  transition: width 0.2s linear;
+}
+
+.sq-card-cap {
+  display: block;
+  font-size: 11px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  color: var(--sq-t2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sq-card.is-active .sq-card-cap {
+  font-weight: 600;
+  color: var(--sq-accent-ink);
+}
+
+.sq-card.is-error .sq-card-cap {
+  color: #d9534f;
+}
+
+/* 移除按钮 */
+.sq-card-x {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 1px 3px rgba(8, 12, 20, 0.32);
+  color: #4a4a52;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 0.16s var(--sq-ease),
+    color 0.16s var(--sq-ease),
+    background 0.16s var(--sq-ease);
+}
+
+[data-theme='dark'] .sq-card-x {
+  background: rgba(24, 26, 34, 0.92);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #e9e9ee;
+}
+
+.sq-card-x svg {
+  width: 9px;
+  height: 9px;
+}
+
+.sq-rail-item:hover .sq-card-x,
+.sq-card.is-active + .sq-card-x,
+.sq-card-x:focus-visible {
+  opacity: 1;
+}
+
+.sq-card-x:hover {
+  background: #d9534f;
+  border-color: #d9534f;
+  color: #fff;
+}
+
+@media (hover: none) {
+  .sq-card-x {
+    opacity: 1;
+  }
+}
+
+/* 追加图片 */
+.sq-card--add {
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 86px;
+  height: 86px;
+  border: 1.5px dashed var(--sq-line-strong);
+  border-radius: 10px;
+  background: var(--sq-bg-elv);
+  color: var(--sq-t2);
+  transition:
+    border-color 0.16s var(--sq-ease),
+    color 0.16s var(--sq-ease),
+    background 0.16s var(--sq-ease);
+}
+
+.sq-card--add svg {
+  width: 18px;
+  height: 18px;
+}
+
+.sq-card-add-t {
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.sq-card--add:hover {
+  border-color: var(--sq-accent);
+  color: var(--sq-accent-ink);
+  background: var(--sq-accent-soft);
+}
+
+/* ============================================================
    主体：预览 + 参数
    ============================================================ */
 .sq-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 306px;
   gap: 18px;
-  padding: 0 20px 18px;
+  padding: 18px 20px;
   align-items: start;
 }
 
@@ -656,16 +1260,32 @@ onBeforeUnmount(() => {
 .sq-busy-text {
   font-size: 12.5px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--sq-t1);
 }
 
 .sq-stage-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin: 8px 0 0;
   padding: 0;
   border: 0;
   font-size: 12px;
   line-height: 1.5;
   color: var(--sq-t3);
+}
+
+.sq-file-name {
+  max-width: 45%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--sq-t2);
+}
+
+.sq-note-sep {
+  color: var(--sq-line-strong);
 }
 
 /* ============================================================
@@ -856,6 +1476,7 @@ onBeforeUnmount(() => {
   font-size: 13.5px;
   font-weight: 600;
   line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
   transition:
     background 0.18s var(--sq-ease),
@@ -863,6 +1484,12 @@ onBeforeUnmount(() => {
     color 0.18s var(--sq-ease),
     box-shadow 0.18s var(--sq-ease),
     transform 0.18s var(--sq-ease);
+}
+
+.sq-btn svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
 }
 
 .sq-btn:focus-visible {
@@ -876,7 +1503,7 @@ onBeforeUnmount(() => {
   background: var(--sq-bg-elv);
 }
 
-.sq-btn--ghost:hover {
+.sq-btn--ghost:hover:not(:disabled) {
   color: var(--sq-t1);
   border-color: var(--sq-line-strong);
 }
@@ -887,8 +1514,7 @@ onBeforeUnmount(() => {
 }
 
 .sq-btn--cta {
-  flex: none;
-  min-width: 156px;
+  min-width: 168px;
   color: var(--sq-cta-fg);
   background: var(--sq-cta-bg);
 }
@@ -896,11 +1522,6 @@ onBeforeUnmount(() => {
 .sq-btn--cta:hover:not(:disabled) {
   background: var(--sq-cta-hover);
   box-shadow: var(--sq-shadow-2);
-}
-
-.sq-btn--cta svg {
-  width: 15px;
-  height: 15px;
 }
 
 .sq-btn:active:not(:disabled) {
@@ -934,6 +1555,7 @@ onBeforeUnmount(() => {
   min-width: 0;
   font-size: 12.5px;
   line-height: 1.5;
+  font-variant-numeric: tabular-nums;
   color: var(--sq-t2);
 }
 
@@ -964,6 +1586,13 @@ onBeforeUnmount(() => {
   50% {
     box-shadow: 0 0 0 4px var(--sq-accent-soft);
   }
+}
+
+.sq-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
 }
 
 /* ============================================================
@@ -1094,8 +1723,12 @@ onBeforeUnmount(() => {
     padding: 30px 18px;
   }
 
+  .sq-rail {
+    padding: 10px 16px 8px;
+  }
+
   .sq-body {
-    padding: 0 16px 14px;
+    padding: 14px 16px;
   }
 
   .sq-foot {
@@ -1105,8 +1738,13 @@ onBeforeUnmount(() => {
     padding: 12px 16px;
   }
 
-  .sq-btn--cta {
+  .sq-actions {
     width: 100%;
+  }
+
+  .sq-actions .sq-btn {
+    flex: 1;
+    min-width: 0;
   }
 }
 
