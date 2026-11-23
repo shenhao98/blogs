@@ -21,6 +21,8 @@
     "@mdit/plugin-katex": "^0.25.2",
     "crypto-js": "^4.2.0",
     "element-plus": "^2.10.4",
+    "jszip": "^3.10.2",
+    "pdfjs-dist": "^6.5.438",
     "vuepress-theme-plume": "^1.0.0-rc.160"
   }
 }
