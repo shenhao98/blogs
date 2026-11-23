@@ -1,2 +1,3 @@
 <WaterMarker />
 <PDFConvert />
+<SquooshEditor />
