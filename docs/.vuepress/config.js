@@ -74,6 +74,11 @@ export default defineUserConfig({
         link: '/english/index',
         activeMatch: '^/english/',
       },
+      {
+        text: '反编译',
+        link: '/decompile/h5',
+        activeMatch: '^/decompile/',
+      },
     ],
     sidebar: {
       '/ai/': [
@@ -189,6 +194,12 @@ export default defineUserConfig({
         {
           text: 'WebAssembly',
           link: 'webAssembly',
+        },
+      ],
+      '/decompile/': [
+        {
+          text: 'H5反编译',
+          link: 'h5',
         },
       ],
     },
